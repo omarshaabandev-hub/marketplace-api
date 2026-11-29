@@ -1,6 +1,9 @@
 from django.conf import settings
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+from apps.vendors.validators import validate_vendor_logo
 
 
 class Vendor(models.Model):
@@ -17,6 +20,14 @@ class Vendor(models.Model):
     store_name = models.CharField(max_length=255, unique=True)
     slug = models.SlugField(max_length=255, unique=True)
     description = models.TextField(blank=True)
+    logo = models.ImageField(
+        upload_to="vendor_logos/",
+        blank=True,
+        validators=[
+            FileExtensionValidator(allowed_extensions=("jpg", "jpeg", "png", "webp")),
+            validate_vendor_logo,
+        ],
+    )
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
