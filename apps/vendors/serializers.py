@@ -12,7 +12,7 @@ def build_slug(name: str) -> str:
 class VendorApplySerializer(serializers.ModelSerializer):
     class Meta:
         model = Vendor
-        fields = ("id", "store_name", "description", "status", "created_at")
+        fields = ("id", "store_name", "description", "logo", "status", "created_at")
         read_only_fields = ("id", "status", "created_at")
 
     def validate_store_name(self, value):
@@ -45,14 +45,23 @@ class VendorDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Vendor
-        fields = ("id", "owner_email", "store_name", "slug", "description", "status", "created_at")
+        fields = (
+            "id",
+            "owner_email",
+            "store_name",
+            "slug",
+            "description",
+            "logo",
+            "status",
+            "created_at",
+        )
         read_only_fields = ("id", "owner_email", "slug", "status", "created_at")
 
 
 class PublicVendorSerializer(serializers.ModelSerializer):
     class Meta:
         model = Vendor
-        fields = ("id", "store_name", "slug", "description", "created_at")
+        fields = ("id", "store_name", "slug", "description", "logo", "created_at")
         read_only_fields = fields
 
 
