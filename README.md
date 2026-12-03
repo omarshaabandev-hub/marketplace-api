@@ -1,94 +1,134 @@
 # Marketplace API
 
-A multi-vendor marketplace backend built with Django and Django REST Framework. It covers JWT authentication, role-based access (admin, vendor, customer) and a vendor onboarding flow where users apply for a store and an admin approves or rejects it.
+A REST API for a multi-vendor marketplace, built with Django and Django REST Framework. It provides email-based authentication, role-aware access, and a vendor onboarding workflow with administrative review.
 
 ## Features
 
-- Email-based custom user model (no username) with three roles: `ADMIN`, `VENDOR`, `CUSTOMER`
-- JWT auth with SimpleJWT: register, login, token refresh, logout (refresh token blacklisting), rotating refresh tokens
-- Vendor onboarding: any authenticated user can apply for a store, the owner can view and update it, an admin approves or rejects it
-- Store states: `PENDING`, `APPROVED`, `REJECTED`, with a conflict response (409) on invalid state changes
-- Business logic kept in a service layer (`apps/vendors/services.py`), separate from views
-- OpenAPI schema support through drf-spectacular
-- Filtering support through django-filter, CORS through django-cors-headers
-- Configuration through environment variables (django-environ), PostgreSQL ready (SQLite fallback)
-- Tooling: Poetry, pytest + pytest-django + coverage, factory-boy, Ruff, pre-commit
+- Custom user model with email login and `ADMIN`, `VENDOR`, and `CUSTOMER` roles
+- JWT access and refresh tokens, refresh-token rotation, and logout blacklisting
+- User registration, profile management, password change, and password reset
+- Vendor application, owner-managed store details, and admin approval or rejection
+- Public directory and detail endpoints for approved stores
+- Separate service layer for vendor workflow logic
+- PostgreSQL support with SQLite as the default fallback
+- Environment-based settings, OpenAPI schema support, filtering, and CORS dependencies
 
-## Tech stack
+## Technology
 
-Python 3.12+, Django 6, Django REST Framework, SimpleJWT, drf-spectacular, django-filter, django-cors-headers, django-environ, PostgreSQL (psycopg 3).
+Python 3.12–3.14 · Django 6 · Django REST Framework · SimpleJWT · PostgreSQL · Poetry · pytest · Ruff
 
 ## Getting started
+
+### Requirements
+
+- Python 3.12 or newer (below 3.15)
+- [Poetry](https://python-poetry.org/)
+- PostgreSQL 16 for the Docker Compose database, or use the default SQLite database
+
+### Install and configure
 
 ```bash
 git clone https://github.com/omarshaabandev-hub/marketplace-api.git
 cd marketplace-api
-
-# install dependencies (including dev tools)
 poetry install
+cp .env.example .env
+```
 
-# configure environment
-cp .env.example .env   # then edit SECRET_KEY and DATABASE_URL
+Edit `.env` and set a strong `SECRET_KEY`. To use PostgreSQL, set `DATABASE_URL` to your database connection URL and make sure the database is running. To start the included PostgreSQL service:
 
-# create the database schema and an admin user
+```bash
+export POSTGRES_PASSWORD='your-local-database-password'
+docker compose up -d db
+```
+
+Then apply migrations, create an administrator, and start Django:
+
+```bash
 poetry run python manage.py migrate
 poetry run python manage.py createsuperuser
-
 poetry run python manage.py runserver
 ```
 
-### Environment variables
+The API is available at `http://127.0.0.1:8000/api/v1/`; the Django admin is at `/admin/`. If `DATABASE_URL` is omitted, the project uses `db.sqlite3` in the repository directory.
 
-| Variable | Description | Example |
+## Configuration
+
+Settings are loaded from `.env` when the file exists. The local settings module is used by default when running the development server; production deployments should use `config.settings.production` and provide the corresponding environment variables.
+
+| Variable | Purpose | Example |
 | --- | --- | --- |
-| `SECRET_KEY` | Django secret key (required) | `change-me` |
-| `DEBUG` | Debug mode | `True` |
-| `ALLOWED_HOSTS` | Comma-separated hosts | `127.0.0.1,localhost` |
-| `DATABASE_URL` | Database connection URL (defaults to SQLite) | `postgres://postgres:postgres@localhost:5432/marketplace_db` |
+| `SECRET_KEY` | Django signing key | Generate a unique, secret value |
+| `DEBUG` | Enables Django debug mode | `True` locally |
+| `ALLOWED_HOSTS` | Comma-separated allowed host names | `127.0.0.1,localhost` |
+| `DATABASE_URL` | Database connection; defaults to SQLite | `postgres://postgres:password@localhost:5432/marketplace_db` |
+| `POSTGRES_PASSWORD` | Password used by the Compose PostgreSQL container | Set in your shell before `docker compose up` |
+| `SMTP_HOST`, `SMTP_PORT` | SMTP server settings for production email | `smtp.example.com`, `587` |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | SMTP credentials | Your mail provider credentials |
+| `SMTP_USE_TLS`, `SMTP_USE_SSL` | Enable SMTP transport security | `True` / `False` |
+| `DEFAULT_FROM_EMAIL` | Sender address for outgoing email | `no-reply@example.com` |
 
-## API endpoints
+In development, password reset emails are printed to the console. Production settings use SMTP. Keep secrets out of source control and disable `DEBUG` in production.
 
-Base path: `/api/v1/`
+## API overview
+
+All application endpoints are under `/api/v1/`. Protected endpoints accept a JWT access token in the header:
+
+```http
+Authorization: Bearer <access-token>
+```
+
+### Authentication and users
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
-| POST | `/users/register/` | Public | Create an account |
-| POST | `/users/login/` | Public | Get access and refresh tokens |
-| POST | `/users/token/refresh/` | Public | Refresh the access token |
-| POST | `/users/logout/` | Authenticated | Blacklist the refresh token |
-| GET | `/users/me/` | Authenticated | Current user profile |
-| POST | `/vendors/apply/` | Authenticated | Apply to open a store |
-| GET, PUT, PATCH | `/vendors/me/` | Vendor owner | View or update your store |
-| POST | `/vendors/<id>/review/` | Admin | Approve or reject a store (`action`: `approve` or `reject`) |
+| `POST` | `/users/register/` | Public | Create a customer account |
+| `POST` | `/users/login/` | Public | Obtain access and refresh tokens |
+| `POST` | `/users/token/refresh/` | Public | Refresh an access token |
+| `POST` | `/users/logout/` | Authenticated | Blacklist a refresh token |
+| `GET`, `PATCH` | `/users/me/` | Authenticated | Read or update the current profile |
+| `POST` | `/users/password/change/` | Authenticated | Change the current password |
+| `POST` | `/users/password/reset/` | Public | Request password reset instructions |
+| `POST` | `/users/password/reset/confirm/` | Public | Set a new password using the reset token |
 
-Send the access token as `Authorization: Bearer <token>`. Access tokens last 60 minutes, refresh tokens 1 day.
+Access tokens expire after 60 minutes and refresh tokens after one day. Registration does not allow clients to assign their own role.
 
-## Project structure
+### Vendors
 
-```
-config/           project settings (split settings), urls, wsgi/asgi
-apps/
-  users/          custom user model, auth views, permissions
-  vendors/        vendor model, views, services, permissions
-```
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| `GET` | `/vendors/` | Public | List approved stores |
+| `GET` | `/vendors/<slug>/` | Public | Retrieve an approved store |
+| `POST` | `/vendors/apply/` | Authenticated | Apply to open a store |
+| `GET`, `PUT`, `PATCH` | `/vendors/me/` | Store owner | View or update the owner's store |
+| `POST` | `/vendors/<id>/review/` | Admin | Approve or reject an application |
+
+Vendor applications move through `PENDING`, `APPROVED`, and `REJECTED` states. Review requests use an `action` value of `approve` or `reject`; invalid state transitions return `409 Conflict`.
 
 ## Development
 
+Run the test suite and code checks with:
+
 ```bash
-poetry run pytest          # tests with coverage
-poetry run ruff check .    # lint
-poetry run ruff format .   # format
-poetry run pre-commit install
+poetry run pytest
+poetry run ruff check .
+poetry run ruff format --check .
 ```
 
-## Roadmap
+To format files, run `poetry run ruff format .`. Install the repository's pre-commit hooks with `poetry run pre-commit install`.
 
-- Products and categories
-- Cart and orders
-- Payments integration
-- Docker setup and CI pipeline
+## Project layout
 
-## Author
+```text
+config/             Django settings, URL configuration, ASGI and WSGI entry points
+  settings/         Shared, local, and production settings
+apps/users/         Custom user model, authentication, profile and password flows
+apps/vendors/       Vendor model, onboarding, review workflow and store endpoints
+```
 
-Omar Shaaban - omarshaaban.dev@gmail.com
- README-babacc12.md…]()
+## Current scope
+
+The API currently implements user authentication and vendor onboarding/store discovery. Product catalogs, carts, orders, and payments are not part of the current implementation.
+
+## License
+
+No license is currently specified. Add a `LICENSE` file before redistributing this project under specific terms.

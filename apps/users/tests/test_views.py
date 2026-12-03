@@ -213,9 +213,7 @@ class TestUserAuthEndpoints:
         user.refresh_from_db()
         assert user.check_password("CurrentStrongPassword123!")
 
-    @override_settings(
-        MAILERS={"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
-    )
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_reset_request_and_confirm(self, api_client):
         user = User.objects.create_user(
             email="reset-password@example.com",
@@ -251,9 +249,7 @@ class TestUserAuthEndpoints:
         assert user.check_password("ResetStrongPassword789!")
         assert not user.check_password("CurrentStrongPassword123!")
 
-    @override_settings(
-        MAILERS={"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
-    )
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_reset_does_not_disclose_unknown_email(self, api_client):
         response = api_client.post(
             reverse("users:password_reset"),
