@@ -1,11 +1,18 @@
 from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 User = get_user_model()
+
+
+def _blacklist_user_refresh_tokens(user):
+    for token in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=token)
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -101,10 +108,12 @@ class PasswordChangeSerializer(serializers.Serializer):
             raise serializers.ValidationError({"new_password": list(exc.messages)}) from exc
         return attrs
 
+    @transaction.atomic
     def save(self, **kwargs):
         user = self.context["request"].user
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
+        _blacklist_user_refresh_tokens(user)
         return user
 
 
@@ -143,8 +152,10 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
         attrs["user"] = user
         return attrs
 
+    @transaction.atomic
     def save(self, **kwargs):
         user = self.validated_data["user"]
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
+        _blacklist_user_refresh_tokens(user)
         return user

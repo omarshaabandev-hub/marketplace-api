@@ -6,6 +6,7 @@ from django.core import mail
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.users.permissions import IsAdmin, IsCustomer, IsVendor
@@ -177,6 +178,7 @@ class TestUserAuthEndpoints:
             email="change-password@example.com",
             password="CurrentStrongPassword123!",
         )
+        refresh_token = str(RefreshToken.for_user(user))
         api_client.force_authenticate(user=user)
 
         response = api_client.post(
@@ -192,6 +194,8 @@ class TestUserAuthEndpoints:
         user.refresh_from_db()
         assert user.check_password("NewStrongPassword456!")
         assert not user.check_password("CurrentStrongPassword123!")
+        with pytest.raises(TokenError):
+            RefreshToken(refresh_token)
 
     def test_password_change_rejects_incorrect_current_password(self, api_client):
         user = User.objects.create_user(
@@ -219,6 +223,7 @@ class TestUserAuthEndpoints:
             email="reset-password@example.com",
             password="CurrentStrongPassword123!",
         )
+        refresh_token = str(RefreshToken.for_user(user))
 
         response = api_client.post(
             reverse("users:password_reset"),
@@ -248,6 +253,8 @@ class TestUserAuthEndpoints:
         user.refresh_from_db()
         assert user.check_password("ResetStrongPassword789!")
         assert not user.check_password("CurrentStrongPassword123!")
+        with pytest.raises(TokenError):
+            RefreshToken(refresh_token)
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_reset_does_not_disclose_unknown_email(self, api_client):

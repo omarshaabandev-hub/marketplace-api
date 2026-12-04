@@ -19,6 +19,14 @@ class TestUserModel:
         assert user.is_active
         assert not user.is_staff
 
+    def test_create_user_normalizes_email_case(self):
+        user = User.objects.create_user(
+            email="User@Example.com",
+            password="Password123!",
+        )
+
+        assert user.email == "user@example.com"
+
     def test_create_superuser_successful(self):
         admin_user = User.objects.create_superuser(
             email="admin@example.com",
