@@ -38,6 +38,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Product.objects.select_related("category", "vendor").all()
     serializer_class = ProductSerializer
+    lookup_field = "slug"
 
     def get_permissions(self):
         if self.request.method in permissions.SAFE_METHODS:
