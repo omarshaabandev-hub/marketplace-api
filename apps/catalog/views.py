@@ -1,7 +1,7 @@
 from rest_framework import generics, permissions
 
-from apps.catalog.permissions import IsProductVendorOwner
-from apps.vendors.permissions import IsVendorOwner
+from apps.catalog.permissions import IsApprovedVendor, IsProductVendorOwner
+from apps.vendors.models import Vendor
 
 from .models import Category, Product
 from .serializers import CategorySerializer, ProductSerializer
@@ -21,7 +21,9 @@ class ProductListCreateView(generics.ListCreateAPIView):
     serializer_class = ProductSerializer
 
     def get_queryset(self):
-        queryset = Product.objects.select_related("category", "vendor").all()
+        queryset = Product.objects.select_related("category", "vendor").filter(
+            status=Product.Status.ACTIVE, vendor__status=Vendor.Status.APPROVED
+        )
         category_id = self.request.query_params.get("category")
         if category_id:
             queryset = queryset.filter(category_id=category_id)
@@ -29,7 +31,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
 
     def get_permissions(self):
         if self.request.method == "POST":
-            return [IsVendorOwner()]
+            return [IsApprovedVendor()]
         return [permissions.AllowAny()]
 
     def perform_create(self, serializer):
@@ -37,9 +39,19 @@ class ProductListCreateView(generics.ListCreateAPIView):
 
 
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
-    queryset = Product.objects.select_related("category", "vendor").all()
     serializer_class = ProductSerializer
     lookup_field = "slug"
+
+    def get_queryset(self):
+        queryset = Product.objects.select_related("category", "vendor")
+
+        if self.request.method in permissions.SAFE_METHODS:
+            return queryset.filter(
+                status=Product.Status.ACTIVE,
+                vendor__status=Vendor.Status.APPROVED,
+            )
+
+        return queryset
 
     def get_permissions(self):
         if self.request.method in permissions.SAFE_METHODS:
